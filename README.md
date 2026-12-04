@@ -30,6 +30,8 @@ Pure functions only, checked against the Python goldens. Reading the tables and 
 npm install banister
 ```
 
+Versions newer than the one on npm are attached to this repository's [GitHub releases](https://github.com/drkostas/banister/releases) as the `npm pack` tarball. Install one by its URL, for example `npm install https://github.com/drkostas/banister/releases/download/v0.7.0/banister-0.7.0.tgz`.
+
 ## Projection, pace zones and the PMC
 
 Three modules that used to live as local copies in soma's web app (soma#835):
