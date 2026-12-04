@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- `durationStr(totalSec, opts)`: a duration as "1h 23m", or "23m" under an hour. The total is rounded to the minute before it is split, so a duration just under the hour prints "2h 0m" and never "1h 60m". `round: "down"` drops the seconds instead, as a running clock does, and `alwaysHours` prints "0h 45m" so a column of durations lines up.
+- `durationParts(totalSec, round)`: the whole hours and the minutes left over (always 0 to 59), for a caller that spells the duration its own way.
+
 ## 0.7.0
 
 - `applyPaceFactors(basePace, combinedFactor, sliderFactor)`: the merge step of `computeAdjustedPace` on its own, for a caller that already holds the readiness, fatigue and weight factors rather than the z-score and TSB.
