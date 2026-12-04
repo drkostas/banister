@@ -21,3 +21,29 @@ export function timeStr(totalSec: number): string {
     ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
     : `${m}:${String(s).padStart(2, "0")}`;
 }
+
+/** How a duration is brought to the whole minute: to the nearest one, or down, as a running clock does. */
+export type DurationRounding = "nearest" | "down";
+
+/**
+ * Whole hours and the minutes left over in a duration of `totalSec` seconds. The total is
+ * brought to the minute before it is split, so the minutes are always 0 to 59 and 1:59:42
+ * is two hours, never one hour and sixty minutes.
+ */
+export function durationParts(totalSec: number, round: DurationRounding = "nearest"): { h: number; m: number } {
+  const t = round === "down" ? Math.floor(totalSec / 60) : Math.round(totalSec / 60);
+  return { h: Math.floor(t / 60), m: t % 60 };
+}
+
+export interface DurationStrOptions {
+  /** To the nearest minute (the default), or down. */
+  round?: DurationRounding;
+  /** Print the hours even when there are none ("0h 45m"), so a column of durations lines up. */
+  alwaysHours?: boolean;
+}
+
+/** Total seconds to "1h 23m", or "23m" under an hour. */
+export function durationStr(totalSec: number, opts: DurationStrOptions = {}): string {
+  const { h, m } = durationParts(totalSec, opts.round);
+  return h > 0 || opts.alwaysHours ? `${h}h ${m}m` : `${m}m`;
+}

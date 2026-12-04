@@ -40,7 +40,7 @@ Three modules that used to live as local copies in soma's web app (soma#835):
 
 All of it is pure. Reading activities and storing the curve stay with the application that owns the tables.
 
-Also in the package since 0.4.0: `pacesForVdot(vdot)` (the interpolated pace set from the table) and `hmPace(paces)`; `hmSecondsFromVdot(vdot)` and `vdotFromHmSeconds(seconds)` over the Daniels equations; and `format.ts` with `paceStr` (sec/km to "M:SS") and `timeStr` (seconds to "H:MM:SS" or "M:SS"), so the web and the app print the same strings for the same numbers.
+Also in the package since 0.4.0: `pacesForVdot(vdot)` (the interpolated pace set from the table) and `hmPace(paces)`; `hmSecondsFromVdot(vdot)` and `vdotFromHmSeconds(seconds)` over the Daniels equations; and `format.ts` with `paceStr` (sec/km to "M:SS") and `timeStr` (seconds to "H:MM:SS" or "M:SS"), and since 0.8.0 `durationStr` (seconds to "1h 23m") with `durationParts`, so the web and the app print the same strings for the same numbers.
 
 ## Anchors and the daily load series (0.6.0)
 
