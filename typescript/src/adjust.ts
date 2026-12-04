@@ -62,6 +62,33 @@ export function fatigueFactorCalc(tsb: number): number {
 }
 
 /**
+ * The merge step on its own: a base pace under a combined factor and the slider.
+ *
+ * `combinedFactor` is readinessFactor * fatigueFactor * weightFactor. The slider scales how far
+ * that product moves the pace from the base: basePace * (1 + (combinedFactor - 1) * sliderFactor).
+ * For a caller that already holds the factors (a computation graph, a what-if control) rather
+ * than the readiness z-score and TSB that `computeAdjustedPace` takes.
+ */
+export function applyPaceFactors(basePace: number, combinedFactor: number, sliderFactor: number = 1.0): number {
+  return basePace * (1.0 + (combinedFactor - 1.0) * sliderFactor);
+}
+
+/**
+ * The base pace an adjusted pace came from: the inverse of `applyPaceFactors`.
+ *
+ * Returns null when the factors cancel the pace out (1 + (combinedFactor - 1) * sliderFactor is 0),
+ * since no base pace leads to that adjusted pace.
+ */
+export function basePaceFromAdjusted(
+  adjustedPace: number,
+  combinedFactor: number,
+  sliderFactor: number = 1.0,
+): number | null {
+  const scale = 1.0 + (combinedFactor - 1.0) * sliderFactor;
+  return scale === 0 ? null : adjustedPace / scale;
+}
+
+/**
  * Compute adjusted pace from all factors.
  *
  * Returns null if REST is indicated (readiness z <= -2).
@@ -79,10 +106,7 @@ export function computeAdjustedPace(
   if (rf < 0) return null; // REST
 
   const ff = fatigueFactorCalc(tsb);
-  const combined = rf * ff * weightFactor;
-  const delta = combined - 1.0;
-  const adjusted = 1.0 + delta * sliderFactor;
-  return basePace * adjusted;
+  return applyPaceFactors(basePace, rf * ff * weightFactor, sliderFactor);
 }
 
 /**
