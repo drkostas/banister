@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- `applyPaceFactors(basePace, combinedFactor, sliderFactor)`: the merge step of `computeAdjustedPace` on its own, for a caller that already holds the readiness, fatigue and weight factors rather than the z-score and TSB.
+- `basePaceFromAdjusted(adjustedPace, combinedFactor, sliderFactor)`: its inverse, the base pace an adjusted pace came from, or null when the factors cancel the pace out.
+- `daysBetween` counts between UTC midnights, so its answer no longer depends on the time zone of the machine running it. It also reads the date part of a timestamp. The forward projection uses it instead of a private copy.
+
 ## 0.6.1
 
 - The npm package has a README (the npm page was empty), including the 0.6.0 additions.
