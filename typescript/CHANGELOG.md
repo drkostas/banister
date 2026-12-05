@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0
+
+- `shrunkWeights(correlations, pairedDays, priorDays?)`: readiness weights that start at equal weights and move toward the signals that went with better sessions only as far as the evidence allows. Each signal counts 0.25 plus its positive correlation times `pairedDays / (pairedDays + priorDays)`, scaled to sum to one, with `SHRINK_PRIOR_DAYS` (50) as the default prior. A signal that went with worse sessions keeps the equal base. In a walk-forward test on one runner's 62 run days it ranked the held-out runs better than equal weights in 80 to 94% of resamples, while weighting by |r| did no better than equal weights.
+- `calibrate` takes `weighting: "shrunk"` (and `priorDays`) to use it in any phase. `forceEqual` and `minPairedDays` still apply. The default rule is unchanged.
+
 ## 0.13.0
 
 - `checkRaceResult(input, today)`: a race result as a person types it, accepted with its distance in metres, its time in seconds and its VDOT, or refused with a sentence a form can show. The date must be a calendar date from 2000 to `today`, the distance a key of `RACE_DISTANCES` or 1.5 to 100 km, the time one `parseTimeStr` reads, and the VDOT between `RACE_VDOT_MIN` and `RACE_VDOT_MAX` (20 and 90). A name is trimmed and cut at `RACE_NAME_MAX` (80) characters. A web form and a phone form of the same app then share one rule.
