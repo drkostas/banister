@@ -47,6 +47,7 @@ Also in the package since 0.4.0: `pacesForVdot(vdot)` (the interpolated pace set
 ## Anchors and the daily load series (0.6.0)
 
 - `detectAnchorRuns(runs, estimatedHrmax, hrThresholdPct?, minDistanceM?)` picks the hard runs the Banister fit anchors to (at least 90% of HRmax over at least 2 km by default), each with the VDOT its distance and time imply.
+- Since 0.10.0, `mergeRaceAnchors(detected, races)` adds race results to those anchors, a race taking the place of the runs detected on its day, and `racePredictions(vdot)` gives the predicted time at 5K, 10K, the half marathon and the marathon (`RACE_DISTANCES`). `parseTimeStr` reads a typed time such as "1:43:27" back into seconds.
 - `dailyLoadSeries(records)` builds the daily series the PMC and the fit both read. Each record is scaled by `crossModalScale` for its source, summed per day, and every rest day between the first and the last record is 0.
 - `computeWeightEma(weights, span, digits)` takes `digits = null` to keep full precision, for a caller that rounds its own display.
 
