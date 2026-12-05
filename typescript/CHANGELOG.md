@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- `buildDatedLoads(input)`: the daily load series a Banister projection reads, one entry per calendar day from the lookback before the first day to the last. Each day takes the real load when there is one above zero, else the plan's scaled load, else 0. The dates are stepped as dates, so the series is the same in every time zone. Stepping local midnights and reading their UTC dates started and ended a day early anywhere ahead of UTC.
+- `planLoadScale(actualLoads, plan, recentLoads?)`: the factor that brings plan loads (distance times intensity) to the units of the real loads, as the mean of the last 30 real loads above zero over the mean raw plan load. It is 1 when either side has none.
+- `RUN_INTENSITY`, `DEFAULT_RUN_INTENSITY`, `runIntensity(runType)` and `rawPlanLoad(run)`: the intensity of each run type, which `runForwardSimulation` already used privately, so every caller scales a plan the same way. `seriesLookbackDays(params)` and `LOOKBACK_TAUS` give the lookback.
+- `addDays(date, n)`: a YYYY-MM-DD date n days away, stepped between UTC midnights like `daysBetween`. The plan generator uses it in place of its own copy.
+
 ## 0.11.0
 
 - `computeReadiness(signals, weights?)` takes personal weights for its composite score, for example from `calibrate`. The weights of the signals present are scaled to sum to one, so a missing signal leaves the score to the others. Without weights every signal counts the same, as before, and the traffic light and its flags never depend on them.

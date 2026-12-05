@@ -10,3 +10,14 @@ export function daysBetween(a: string, b: string): number {
   const msB = Date.parse(b.slice(0, 10) + "T00:00:00Z");
   return Math.round((msB - msA) / 86_400_000);
 }
+
+/**
+ * The YYYY-MM-DD date n days after d (before it when n is negative).
+ *
+ * Stepped between UTC midnights, like daysBetween, so the answer never depends on the time zone of
+ * the machine running it. Stepping a local midnight and reading its UTC date gives the day before
+ * in any zone ahead of UTC.
+ */
+export function addDays(d: string, n: number): string {
+  return new Date(Date.parse(d.slice(0, 10) + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
+}
