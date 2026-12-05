@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
   EQUAL_WEIGHTS,
+  SHRINK_PRIOR_DAYS,
   calibrate,
   getActiveWeights,
   computeCorrelations,
   relativeEfficiency,
   sessionQualityByDate,
+  shrunkWeights,
   type CalibrationDay,
 } from "../src/calibration";
 
@@ -126,5 +128,68 @@ describe("calibrate", () => {
     const { readiness, quality } = series();
     const lasso = { hrv: 0.4, sleep: 0.3, rhr: 0.2, bb: 0.1 };
     expect(calibrate({ dataDays: 61, readiness, quality, lassoWeights: lasso }).weights).toEqual(lasso);
+  });
+});
+
+describe("shrunkWeights", () => {
+  const r = { hrv: 0.146, sleep: 0.004, rhr: 0.272, bb: 0.069 };
+  const sum = (w: Record<string, number>) => Object.values(w).reduce((a, b) => a + b, 0);
+
+  it("is equal weights with no paired days", () => {
+    expect(shrunkWeights(r, 0)).toEqual(EQUAL_WEIGHTS);
+    expect(shrunkWeights(r, Number.NaN)).toEqual(EQUAL_WEIGHTS);
+  });
+
+  it("moves toward the positive correlations as far as the paired days allow", () => {
+    // 51 days against a prior of 50: each signal gets 0.25 + r * 51/101, scaled to sum to one.
+    const w = shrunkWeights(r, 51);
+    const pull = 51 / 101;
+    const raw = { hrv: 0.25 + 0.146 * pull, sleep: 0.25 + 0.004 * pull, rhr: 0.25 + 0.272 * pull, bb: 0.25 + 0.069 * pull };
+    const total = sum(raw);
+    for (const k of ["hrv", "sleep", "rhr", "bb"] as const) expect(w[k]).toBeCloseTo(raw[k] / total, 12);
+    expect(sum(w)).toBeCloseTo(1, 12);
+    expect(w.rhr).toBeGreaterThan(w.hrv);
+    expect(w.hrv).toBeGreaterThan(w.bb);
+    expect(w.bb).toBeGreaterThan(w.sleep);
+    // More days move it further from equal weights, toward the same order.
+    expect(shrunkWeights(r, 500).rhr).toBeGreaterThan(w.rhr);
+    expect(shrunkWeights(r, 10).rhr).toBeLessThan(w.rhr);
+  });
+
+  it("keeps a signal that went with worse sessions at the equal base, never below it", () => {
+    const w = shrunkWeights({ hrv: 0.2, sleep: -0.4, rhr: 0.2, bb: 0 }, 1000);
+    expect(w.sleep).toBeCloseTo(w.bb, 12);
+    expect(w.sleep).toBeGreaterThan(0.18);
+    expect(shrunkWeights({ hrv: -0.3, sleep: -0.2, rhr: -0.1, bb: -0.5 }, 1000)).toEqual(EQUAL_WEIGHTS);
+  });
+
+  it("takes the prior as days, and falls back to the default for a prior that is not a number", () => {
+    expect(SHRINK_PRIOR_DAYS).toBe(50);
+    expect(shrunkWeights(r, 50, 25).rhr).toBeGreaterThan(shrunkWeights(r, 50).rhr);
+    expect(shrunkWeights(r, 50, 0)).toEqual(shrunkWeights(r, 50));
+  });
+});
+
+describe("calibrate with weighting shrunk", () => {
+  it("uses shrunkWeights over the paired days, in any phase", () => {
+    const { readiness, quality } = series();
+    for (const dataDays of [20, 45, 61, 200]) {
+      const c = calibrate({ dataDays, readiness, quality, weighting: "shrunk" });
+      expect(c.weights).toEqual(shrunkWeights(c.correlations, c.pairedDays));
+    }
+    const c = calibrate({ dataDays: 45, readiness, quality, weighting: "shrunk", priorDays: 10 });
+    expect(c.weights).toEqual(shrunkWeights(c.correlations, 20, 10));
+  });
+
+  it("stays equal when forced and below the paired-day minimum", () => {
+    const { readiness, quality } = series();
+    expect(calibrate({ dataDays: 45, readiness, quality, weighting: "shrunk", forceEqual: true }).weights).toEqual(EQUAL_WEIGHTS);
+    expect(calibrate({ dataDays: 45, readiness, quality, weighting: "shrunk", minPairedDays: 21 }).weights).toEqual(EQUAL_WEIGHTS);
+  });
+
+  it("leaves the default rule as it was", () => {
+    const { readiness, quality } = series();
+    const c = calibrate({ dataDays: 45, readiness, quality });
+    expect(c.weights).toEqual(getActiveWeights(2, c.correlations));
   });
 });
