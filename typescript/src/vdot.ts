@@ -138,3 +138,31 @@ export function hmSecondsFromVdot(vdot: number): number {
 export function vdotFromHmSeconds(seconds: number): number {
   return Math.round(vdotFromRace(HM_M, seconds) * 10) / 10;
 }
+
+/** A race distance: a key for code, a label for people, and the length in metres. */
+export interface RaceDistance {
+  key: string;
+  label: string;
+  meters: number;
+}
+
+/** The distances race predictions are given for by default: 5K, 10K, the half marathon and the marathon. */
+export const RACE_DISTANCES: readonly RaceDistance[] = [
+  { key: "5k", label: "5K", meters: 5000 },
+  { key: "10k", label: "10K", meters: 10000 },
+  { key: "half", label: "Half marathon", meters: HM_M },
+  { key: "marathon", label: "Marathon", meters: 42195 },
+];
+
+/** A distance with the race time a VDOT predicts for it, in seconds. */
+export interface RacePrediction extends RaceDistance {
+  seconds: number;
+}
+
+/**
+ * The race time a VDOT predicts at each distance (timeFromVdot, the Daniels/Gilbert equations), in
+ * the order the distances are given. Each time gives back the VDOT through vdotFromRace.
+ */
+export function racePredictions(vdot: number, distances: readonly RaceDistance[] = RACE_DISTANCES): RacePrediction[] {
+  return distances.map((d) => ({ ...d, seconds: timeFromVdot(vdot, d.meters) }));
+}

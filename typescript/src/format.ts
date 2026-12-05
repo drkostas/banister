@@ -47,3 +47,19 @@ export function durationStr(totalSec: number, opts: DurationStrOptions = {}): st
   const { h, m } = durationParts(totalSec, opts.round);
   return h > 0 || opts.alwaysHours ? `${h}h ${m}m` : `${m}m`;
 }
+
+/**
+ * A typed time as seconds: "M:SS" or "H:MM:SS", the forms timeStr prints, so it reads back what
+ * timeStr wrote. The first part may run past 59 ("103:27"), the others are two digits from 00 to
+ * 59, and the seconds may carry a fraction ("19:57.4"). Spaces around it are ignored. Anything
+ * else gives null.
+ */
+export function parseTimeStr(text: string): number | null {
+  const m = /^(\d+)(?::([0-5]\d))?:([0-5]\d(?:\.\d+)?)$/.exec(text.trim());
+  if (!m) return null;
+  const [, first, middle, last] = m;
+  const seconds = Number(last);
+  return middle === undefined
+    ? Number(first) * 60 + seconds
+    : Number(first) * 3600 + Number(middle) * 60 + seconds;
+}

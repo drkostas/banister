@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- `racePredictions(vdot, distances?)`: the race time a VDOT predicts at each distance, through `timeFromVdot`. By default the distances are `RACE_DISTANCES` (5K, 10K, the half marathon and the marathon), and each comes with a key, a label and its length in metres.
+- `parseTimeStr(text)`: a typed time such as "43:27" or "1:43:27" as seconds, the inverse of `timeStr`, or null when the text is not a time.
+- `mergeRaceAnchors(detected, races)`: race results added to the anchor runs `detectAnchorRuns` found, each with the VDOT its distance and time imply. On a day with a race, the race takes the place of the runs detected that day, because its distance is the course's rather than a GPS track's.
+
 ## 0.9.0
 
 - `runForwardSimulation` gives each day a `fitnessOnlyVdot` beside `projectedVdot`. It is `projectFitnessOnlySeries` over the same loads (the warm start, and the plan loads with the slider applied), so a chart can draw the fresh-legs VDOT for a plan and it moves with the slider as the full model's VDOT does. It is never below `projectedVdot` while no load is negative.
