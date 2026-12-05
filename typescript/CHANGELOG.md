@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+- `checkRaceResult(input, today)`: a race result as a person types it, accepted with its distance in metres, its time in seconds and its VDOT, or refused with a sentence a form can show. The date must be a calendar date from 2000 to `today`, the distance a key of `RACE_DISTANCES` or 1.5 to 100 km, the time one `parseTimeStr` reads, and the VDOT between `RACE_VDOT_MIN` and `RACE_VDOT_MAX` (20 and 90). A name is trimmed and cut at `RACE_NAME_MAX` (80) characters. A web form and a phone form of the same app then share one rule.
+- `raceVdotPreview(input)`: the VDOT the typed distance and time imply, and whether a real race gives it, to show before the result is saved. Null while the time cannot be read or the distance is missing.
+- `raceDistanceMeters(input)`, `plausibleRaceVdot(vdot)` and `raceDistanceLabel(meters)`: the pieces the check uses, for a caller that shows them on their own.
+
 ## 0.12.0
 
 - `buildDatedLoads(input)`: the daily load series a Banister projection reads, one entry per calendar day from the lookback before the first day to the last. Each day takes the real load when there is one above zero, else the plan's scaled load, else 0. The dates are stepped as dates, so the series is the same in every time zone. Stepping local midnights and reading their UTC dates started and ended a day early anywhere ahead of UTC.

@@ -1,5 +1,6 @@
 export * from "./banister";
 export * from "./vdot";
+export * from "./race-result";
 export * from "./calibration";
 export * from "./projection";
 export * from "./load-series";
