@@ -34,9 +34,10 @@ Versions newer than the one on npm are attached to this repository's [GitHub rel
 
 ## Projection, pace zones and the PMC
 
-Three modules that used to live as local copies in soma's web app (soma#835):
+Four modules that used to live as local copies in soma's web app (soma#835, and soma#1321 for the load series):
 
 - `projection.ts`: `projectVdotSeries`, `projectFitnessOnlySeries`, `projectVdotAt` project a VDOT time-series over calendar dates from `DatedLoad[]` (`{ date, load }`) with the shared `BanisterParams`. `DEFAULT_BANISTER` is the projection default.
+- `load-series.ts`: `buildDatedLoads` lays out those loads by day from the real loads and a plan's runs, with `planLoadScale` bringing the plan's distance times intensity (`RUN_INTENSITY`, `runIntensity`) to the units of the real loads.
 - `pace-zones.ts`: the Daniels VDOT table (35 to 60) with `getBasePace(vdot, runType)`, `getHRZone(runType)` and `getHMPrediction(vdot)`; run types map to zones through `RUN_TYPE_TO_ZONE`.
 - `pmc.ts`: `computeActivityLoad`, `computeTrimp`, `computePmc` (EWMA CTL/ATL/TSB, tau 42/7) and `crossModalScale`, checked against the Python load-stream golden in `tests/pmc_golden.json`.
 

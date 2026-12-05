@@ -12,6 +12,7 @@ import { getBasePace, getHRZone } from "./pace-zones";
 import { projectVdotSeries, projectFitnessOnlySeries, DEFAULT_BANISTER, type DatedLoad } from "./projection";
 import type { BanisterParams } from "./banister";
 import { hmSecondsFromVdot } from "./vdot";
+import { runIntensity } from "./load-series";
 
 // ── Types ────────────────────────────────────────────────────
 
@@ -97,20 +98,6 @@ export interface ProjectedDay {
   isRest: boolean;
   hasSequencingConflict: boolean;
 }
-
-// ── Intensity multipliers by run type ────────────────────────
-
-const INTENSITY_MULTIPLIER: Record<string, number> = {
-  easy: 0.6,
-  recovery: 0.5,
-  tempo: 1.0,
-  threshold: 1.0,
-  intervals: 1.2,
-  long: 0.8,
-  race: 1.3,
-  strides: 0.7,
-  rest: 0,
-};
 
 // ── Hard run types for sequencing ────────────────────────────
 
@@ -286,7 +273,7 @@ export function runForwardSimulation(seeds: SimulationSeeds): ProjectedDay[] {
     if (isRest) {
       projectedZ = projectedZ + (0 - projectedZ) * 0.4;
     } else {
-      const intensity = INTENSITY_MULTIPLIER[day.runType] ?? 0.6;
+      const intensity = runIntensity(day.runType);
       if (intensity >= 0.9) {
         // Hard session: z drops (denominator calibrated for EPOC-scale ~200)
         projectedZ -= Math.min(epocLoad / 200, 1.0);
@@ -397,7 +384,7 @@ export function runForwardSimulation(seeds: SimulationSeeds): ProjectedDay[] {
 function estimateDayLoad(day: PlanDay, sliderMultiplier: number): { runLoad: number; gymLoad: number } {
   if (day.runType === "rest") return { runLoad: 0, gymLoad: 0 };
 
-  const intensity = INTENSITY_MULTIPLIER[day.runType] ?? 0.6;
+  const intensity = runIntensity(day.runType);
   const runLoad = day.targetDistanceKm * intensity * sliderMultiplier;
 
   // Gym load in EPOC units directly (~60 EPOC for a typical strength session)

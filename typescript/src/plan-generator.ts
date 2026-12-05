@@ -6,12 +6,9 @@
  * (training_plan / training_plan_day). Stage: training engine (#187).
  */
 import { allPaces, hmGoalPaces } from "./vdot";
+import { addDays } from "./dates";
 
 // ---- date helpers (YYYY-MM-DD, UTC; weekday Monday=0 like Python date.weekday) ----
-const MS_DAY = 86_400_000;
-function addDays(d: string, n: number): string {
-  return new Date(Date.parse(d + "T00:00:00Z") + n * MS_DAY).toISOString().slice(0, 10);
-}
 function weekday(d: string): number {
   return (new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7; // Mon=0..Sun=6
 }
