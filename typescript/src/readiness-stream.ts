@@ -2,9 +2,9 @@
  * Readiness stream. Ported from the Python training engine soma once carried; this is the source now.
  * Daily readiness (traffic light) from biometric z-scores vs a 28-day baseline:
  * HRV, sleep time, RHR (inverted), morning body battery. Equal-weight composite
- * (Dawes 1979) + hard overrides. Writes daily_readiness (dashboard reads it).
- * Pure scoring + one DB step. Stage: training engine (#187). DB-only.
+ * (Dawes 1979) unless personal weights are given, plus hard overrides.
  */
+import type { SignalName, Weights } from "./calibration";
 
 const r = (x: number, n: number) => Number(x.toFixed(n));
 
@@ -43,14 +43,35 @@ export interface Readiness {
   flags: string[];
 }
 
-/** Traffic-light readiness from signal z-scores + hard overrides. */
-export function computeReadiness(signals: ReadinessSignals): Readiness {
+/**
+ * Weighted mean of the signals present. The weights of the signals present are scaled to sum to
+ * one, so a signal missing today leaves the composite to the others. Without weights, or when the
+ * signals present all have weight 0, it is their plain mean.
+ */
+function composite(present: readonly [SignalName, number][], weights?: Weights | null): number {
+  if (!present.length) return 0.0;
+  const plain = present.reduce((a, [, z]) => a + z, 0) / present.length;
+  if (!weights) return plain;
+  const total = present.reduce((a, [k]) => a + Math.max(0, weights[k] ?? 0), 0);
+  if (!(total > 0)) return plain;
+  return present.reduce((a, [k, z]) => a + Math.max(0, weights[k] ?? 0) * z, 0) / total;
+}
+
+/**
+ * Traffic-light readiness from signal z-scores + hard overrides.
+ *
+ * `weights` sets how much each signal counts in the composite score, for example the personal
+ * weights `calibrate` learns. Without them every signal counts the same (Dawes 1979). The traffic
+ * light and its flags never depend on the weights.
+ */
+export function computeReadiness(signals: ReadinessSignals, weights?: Weights | null): Readiness {
   const { hrv_z, sleep_z, rhr_z, bb_z, sleep_hours } = signals;
   const bodyBatteryMorning = signals.body_battery_morning ?? null;
 
-  // Equal-weight composite over non-null z-scores.
-  const zValues = [hrv_z, sleep_z, rhr_z, bb_z].filter((z): z is number => z !== null && z !== undefined);
-  const composite = zValues.length ? zValues.reduce((a, b) => a + b, 0) / zValues.length : 0.0;
+  const present = ([["hrv", hrv_z], ["sleep", sleep_z], ["rhr", rhr_z], ["bb", bb_z]] as [SignalName, number | null | undefined][])
+    .filter((e): e is [SignalName, number] => e[1] !== null && e[1] !== undefined);
+  const zValues = present.map(([, z]) => z);
+  const compositeScore = composite(present, weights);
 
   const flags: string[] = [];
   // Last night is the anchor of a readiness call. Without it (watch not worn, sleep
@@ -73,7 +94,7 @@ export function computeReadiness(signals: ReadinessSignals): Readiness {
     sleep_z_score: sleep_z,
     rhr_z_score: rhr_z,
     body_battery_z_score: bb_z,
-    composite_score: trafficLight === "unknown" ? null : r(composite, 4),
+    composite_score: trafficLight === "unknown" ? null : r(compositeScore, 4),
     traffic_light: trafficLight,
     flags,
   };

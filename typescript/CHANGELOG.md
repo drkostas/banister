@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- `computeReadiness(signals, weights?)` takes personal weights for its composite score, for example from `calibrate`. The weights of the signals present are scaled to sum to one, so a missing signal leaves the score to the others. Without weights every signal counts the same, as before, and the traffic light and its flags never depend on them.
+- `relativeEfficiency(ef, priorEfs, minPrior?)`: how a run went against the runner's own recent runs, as its efficiency factor over the median of the earlier ones, minus one. Null with fewer than three earlier runs by default.
+- `sessionQualityByDate(runs, windowDays?, minPrior?)`: that quality for each run day, against the runs of the 28 days before it by default.
+- `calibrate(input)`: the personal calibration from readiness and session quality. It pairs each day's four z-scores with that day's quality, then runs `getCurrentPhase`, `computeCorrelations` and `getActiveWeights`, and returns the phase, the weights, the signed correlations and the number of paired days. `minPairedDays` keeps equal weights until that many days back them.
+
 ## 0.10.0
 
 - `racePredictions(vdot, distances?)`: the race time a VDOT predicts at each distance, through `timeFromVdot`. By default the distances are `RACE_DISTANCES` (5K, 10K, the half marathon and the marathon), and each comes with a key, a label and its length in metres.

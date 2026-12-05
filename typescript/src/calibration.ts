@@ -11,6 +11,8 @@
  * consumer layer; this module owns the deterministic phase/correlation/selection logic.
  */
 
+import { daysBetween } from "./dates";
+
 export const SIGNAL_NAMES = ["hrv", "sleep", "rhr", "bb"] as const;
 export type SignalName = (typeof SIGNAL_NAMES)[number];
 
@@ -104,4 +106,123 @@ export function getActiveWeights(
   if (lassoWeights) return { ...lassoWeights };
   if (correlations) return absRWeights(correlations);
   return { ...EQUAL_WEIGHTS };
+}
+
+// ---------------------------------------------------------------------------
+// Session quality from running efficiency, and the calibration from it
+// ---------------------------------------------------------------------------
+
+/**
+ * How a run went against the runner's own recent runs: its efficiency factor (speed per heartbeat,
+ * `computeEfficiencyFactor`) over the median of the earlier runs' factors, minus one. 0.03 means 3%
+ * more speed per heartbeat than usual, and -0.05 means 5% less. Null when the run's factor is not
+ * positive or fewer than `minPrior` earlier runs have one, since a median of one or two runs says
+ * little.
+ */
+export function relativeEfficiency(ef: number, priorEfs: readonly number[], minPrior = 3): number | null {
+  if (!(ef > 0)) return null;
+  const sorted = priorEfs.filter((x) => x > 0).sort((a, b) => a - b);
+  if (sorted.length < Math.max(1, minPrior)) return null;
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return ef / median - 1;
+}
+
+/** One run day: its date (YYYY-MM-DD, or a timestamp whose date part is read) and its efficiency factor. */
+export interface RunEfficiency {
+  date: string;
+  ef: number;
+}
+
+/**
+ * The session quality of each run day: the run's `relativeEfficiency` against the runs of the
+ * `windowDays` days before it, the day itself left out. Expects one run per date, and when two share
+ * a date the first one listed is used. Days without a quality (too few earlier runs) are left out.
+ */
+export function sessionQualityByDate(
+  runs: readonly RunEfficiency[],
+  windowDays = 28,
+  minPrior = 3,
+): Record<string, number> {
+  const byDate = new Map<string, number>();
+  for (const run of runs) {
+    const date = run.date.slice(0, 10);
+    if (!byDate.has(date)) byDate.set(date, run.ef);
+  }
+  const days = [...byDate.entries()];
+  const out: Record<string, number> = {};
+  for (const [date, ef] of days) {
+    const prior = days
+      .filter(([d]) => {
+        const back = daysBetween(d, date);
+        return back >= 1 && back <= windowDays;
+      })
+      .map(([, e]) => e);
+    const q = relativeEfficiency(ef, prior, minPrior);
+    if (q !== null) out[date] = q;
+  }
+  return out;
+}
+
+/** One day's readiness z-scores, as `computeReadiness` takes them. */
+export interface CalibrationDay {
+  date: string;
+  hrv_z: number | null;
+  sleep_z: number | null;
+  rhr_z: number | null;
+  bb_z: number | null;
+}
+
+export interface CalibrationInput {
+  /** Days of readiness data so far, which set the phase (`getCurrentPhase`). */
+  dataDays: number;
+  /** Each day's readiness z-scores. */
+  readiness: readonly CalibrationDay[];
+  /** Session quality by date, for example from `sessionQualityByDate`. */
+  quality: Readonly<Record<string, number>>;
+  /** Equal weights whatever the data says. */
+  forceEqual?: boolean;
+  /** LASSO weights computed by the caller, used from phase 3. */
+  lassoWeights?: Weights | null;
+  /** Keep equal weights until at least this many days pair a readiness reading with a quality. */
+  minPairedDays?: number;
+}
+
+export interface Calibration extends CalibrationState {
+  correlations: Record<SignalName, number>;
+  /** Days that had all four signals and a session quality, the days the correlations come from. */
+  pairedDays: number;
+}
+
+/**
+ * The personal calibration from readiness and session quality: pairs each day's four z-scores with
+ * that day's quality, then runs `getCurrentPhase`, `computeCorrelations` and `getActiveWeights`.
+ *
+ * A day counts only when all four signals and a quality are known, because the correlations share
+ * one quality series. The correlations keep their sign, so a caller can show which way each signal
+ * went, while `getActiveWeights` weights them by size.
+ */
+export function calibrate(input: CalibrationInput): Calibration {
+  const phase = getCurrentPhase(input.dataDays);
+  const signals: Record<string, number[]> = { hrv_z: [], sleep_z: [], rhr_z: [], bb_z: [] };
+  const quality: number[] = [];
+  const known = (z: number | null | undefined): z is number => z !== null && z !== undefined && Number.isFinite(z);
+  for (const day of input.readiness) {
+    const q = input.quality[day.date.slice(0, 10)];
+    if (!known(q)) continue;
+    if (!known(day.hrv_z) || !known(day.sleep_z) || !known(day.rhr_z) || !known(day.bb_z)) continue;
+    signals.hrv_z.push(day.hrv_z);
+    signals.sleep_z.push(day.sleep_z);
+    signals.rhr_z.push(day.rhr_z);
+    signals.bb_z.push(day.bb_z);
+    quality.push(q);
+  }
+  const pairedDays = quality.length;
+  const correlations = computeCorrelations(signals, quality);
+  const forceEqual = input.forceEqual ?? false;
+  const weights =
+    pairedDays < (input.minPairedDays ?? 0)
+      ? { ...EQUAL_WEIGHTS }
+      : getActiveWeights(phase, correlations, input.lassoWeights ?? null, forceEqual);
+  return { phase, dataDays: input.dataDays, weights, correlations, forceEqual, pairedDays };
 }
