@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- `runForwardSimulation` gives each day a `fitnessOnlyVdot` beside `projectedVdot`. It is `projectFitnessOnlySeries` over the same loads (the warm start, and the plan loads with the slider applied), so a chart can draw the fresh-legs VDOT for a plan and it moves with the slider as the full model's VDOT does. It is never below `projectedVdot` while no load is negative.
+
 ## 0.8.0
 
 - `durationStr(totalSec, opts)`: a duration as "1h 23m", or "23m" under an hour. The total is rounded to the minute before it is split, so a duration just under the hour prints "2h 0m" and never "1h 60m". `round: "down"` drops the seconds instead, as a running clock does, and `alwaysHours` prints "0h 45m" so a column of durations lines up.

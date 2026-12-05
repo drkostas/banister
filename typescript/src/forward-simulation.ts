@@ -9,7 +9,7 @@
 
 import { readinessFactorCalc, fatigueFactorCalc, DEFAULT_BASE_PACE } from "./adjust";
 import { getBasePace, getHRZone } from "./pace-zones";
-import { projectVdotSeries, DEFAULT_BANISTER, type DatedLoad } from "./projection";
+import { projectVdotSeries, projectFitnessOnlySeries, DEFAULT_BANISTER, type DatedLoad } from "./projection";
 import type { BanisterParams } from "./banister";
 import { hmSecondsFromVdot } from "./vdot";
 
@@ -72,6 +72,10 @@ export interface ProjectedDay {
 
   // Projected fitness
   projectedVdot: number;
+  /** The same day's VDOT with the fatigue term left out (projectFitnessOnlySeries over the same
+   *  loads): what the athlete could run with fresh legs. Never below projectedVdot while no load
+   *  is negative, and equal to it when k2 is 0. */
+  fitnessOnlyVdot: number;
 
   // Model output: predicted HM pace (base HM pace × merge factors)
   predictedHmPace: number | null; // sec/km, null for rest days
@@ -204,6 +208,7 @@ export function runForwardSimulation(seeds: SimulationSeeds): ProjectedDay[] {
   // Project VDOT for every day using full Banister model
   const allVdots = projectVdotSeries(dailyLoads, banisterParams);
   const vdotSeries = allVdots.slice(warmStartLoads.length);
+  const fitnessOnlySeries = projectFitnessOnlySeries(dailyLoads, banisterParams).slice(warmStartLoads.length);
 
   for (let dayIndex = 0; dayIndex < planDays.length; dayIndex++) {
     const day = planDays[dayIndex];
@@ -250,6 +255,7 @@ export function runForwardSimulation(seeds: SimulationSeeds): ProjectedDay[] {
         originalDistanceKm: day.targetDistanceKm,
         adjustedDistanceKm: day.targetDistanceKm,
         projectedVdot: pastVdot,
+        fitnessOnlyVdot: fitnessOnlySeries[dayIndex] ?? pastVdot,
         predictedHmPace: pastHmBase,
         paceChangePct: 0,
         distanceChangePct: 0,
@@ -365,6 +371,7 @@ export function runForwardSimulation(seeds: SimulationSeeds): ProjectedDay[] {
       originalDistanceKm: day.targetDistanceKm,
       adjustedDistanceKm,
       projectedVdot,
+      fitnessOnlyVdot: fitnessOnlySeries[dayIndex] ?? projectedVdot,
       predictedHmPace,
       paceChangePct,
       distanceChangePct,
