@@ -1,0 +1,45 @@
+name: parity
+
+# The scipy-parity fit over real data takes about 90 s, so it runs only when a file
+# it reads can change its answer, not on every push (banister#10 split it from the
+# unit suite). Any source file counts, so a new import cannot slip past the filter.
+on:
+  pull_request:
+    paths:
+      - typescript/src/**
+      - typescript/tests/parity/**
+      - typescript/tests/fixtures_data.json
+      - typescript/package.json
+      - typescript/package-lock.json
+      - typescript/vitest.config.ts
+      - typescript/tsconfig.json
+      - .github/workflows/parity.yml
+  push:
+    branches: [main]
+    paths:
+      - typescript/src/**
+      - typescript/tests/parity/**
+      - typescript/tests/fixtures_data.json
+      - typescript/package.json
+      - typescript/package-lock.json
+      - typescript/vitest.config.ts
+      - typescript/tsconfig.json
+      - .github/workflows/parity.yml
+  workflow_dispatch:
+
+jobs:
+  parity:
+    name: Parity fit (scipy reference)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm ci
+      - name: Parity fit
+        run: npm run test:parity
