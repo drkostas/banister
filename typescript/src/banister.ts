@@ -26,6 +26,43 @@ export function banisterPredict(p: BanisterParams, dailyLoads: DailyLoad[], targ
   return p.p0 + p.k1 * fit - p.k2 * fat;
 }
 
+/**
+ * The decayed load on each of `targetDays` for one time constant, as banisterPredict sums it, but in one
+ * pass over the days for all of them. The load carried from one day to the next only has to be multiplied
+ * by e^(-gap/tau), so the passed days are never added up again.
+ *
+ * Days without load are left out and the gaps between the others kept, so a call of the returned function
+ * costs one multiplication for each day with load and one exponential for each different gap length.
+ */
+export function decayedLoads(dailyLoads: DailyLoad[], targetDays: number[]): (tau: number) => Float64Array {
+  const reads = targetDays.map((day, target) => ({ day, load: 0, target }));
+  const loads = dailyLoads.filter(([, load]) => load !== 0).map(([day, load]) => ({ day, load, target: -1 }));
+  // On the same day the read comes first: a day's own load does not count on that day.
+  const events = [...reads, ...loads].sort((a, b) => a.day - b.day || b.target - a.target);
+  const gaps: number[] = [];
+  const gapIndex = new Map<number, number>();
+  const n = events.length;
+  const gapOf = new Int32Array(n), targetOf = new Int32Array(n), loadOf = new Float64Array(n);
+  events.forEach((e, i) => {
+    const gap = i === 0 ? 0 : e.day - events[i - 1].day;
+    if (!gapIndex.has(gap)) { gapIndex.set(gap, gaps.length); gaps.push(gap); }
+    gapOf[i] = gapIndex.get(gap)!;
+    targetOf[i] = e.target;
+    loadOf[i] = e.load;
+  });
+  return (tau) => {
+    const decay = gaps.map((gap) => Math.exp(-gap / tau));
+    const out = new Float64Array(targetDays.length);
+    let carried = 0;
+    for (let i = 0; i < n; i++) {
+      carried *= decay[gapOf[i]];
+      if (targetOf[i] >= 0) out[targetOf[i]] = carried;
+      else carried += loadOf[i];
+    }
+    return out;
+  };
+}
+
 // Deterministic PRNG (mulberry32, seed 42) so fits are reproducible like scipy(seed=42).
 function makeRng(seed: number): () => number {
   let s = seed;
@@ -53,11 +90,14 @@ export function fitBanister(
 
   const bounds: Array<[number, number]> = [[30, 55], [0.001, 5], [0.001, 10], [30, 80], [3, 15]];
   const clip = (x: number[]) => x.map((v, j) => Math.min(bounds[j][1], Math.max(bounds[j][0], v)));
+  // The fit asks for these sums tens of thousands of times, so they are read in one pass over the days.
+  const decayed = decayedLoads(dailyLoads, anchors.map((a) => a.day_index));
   const obj = (x: number[]): number => {
     if (x[3] <= x[4] + 10) return 1e10; // tau1 > tau2 + 10 penalty
-    const p: BanisterParams = { p0: x[0], k1: x[1], k2: x[2], tau1: x[3], tau2: x[4] };
+    const [p0, k1, k2, tau1, tau2] = x;
+    const fit = decayed(tau1), fat = decayed(tau2);
     let wsse = 0;
-    anchors.forEach((a, i) => { const d = banisterPredict(p, dailyLoads, a.day_index) - a.vdot; wsse += weights[i] * d * d; });
+    anchors.forEach((a, i) => { const d = p0 + k1 * fit[i] - k2 * fat[i] - a.vdot; wsse += weights[i] * d * d; });
     return wsse;
   };
 
