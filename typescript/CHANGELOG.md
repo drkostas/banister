@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+
+- `fitBanister` reads all anchors in one pass over the days instead of adding up every past day again for each anchor and candidate. The fitted settings are the same up to rounding. On 420 days with six anchors a fit takes 0.2 s of processor time instead of 7.4 s, and the difference grows with the number of days and anchors.
+- `decayedLoads(dailyLoads, targetDays)` is that pass. It returns a function that gives, for a time constant, the decayed load on each target day, the same sums `banisterPredict` takes. Use it to predict many days with the same loads.
+
 ## 0.14.0
 
 - `shrunkWeights(correlations, pairedDays, priorDays?)`: readiness weights that start at equal weights and move toward the signals that went with better sessions only as far as the evidence allows. Each signal counts 0.25 plus its positive correlation times `pairedDays / (pairedDays + priorDays)`, scaled to sum to one, with `SHRINK_PRIOR_DAYS` (50) as the default prior. A signal that went with worse sessions keeps the equal base. In a walk-forward test on one runner's 62 run days it ranked the held-out runs better than equal weights in 80 to 94% of resamples, while weighting by |r| did no better than equal weights.
