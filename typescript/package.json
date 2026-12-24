@@ -1,7 +1,7 @@
 {
   "name": "banister",
-  "version": "0.15.0",
-  "description": "Banister fitness-fatigue (impulse-response) training model — predict + differential-evolution fit. TypeScript.",
+  "version": "0.16.0",
+  "description": "Banister fitness-fatigue (impulse-response) training model — predict and an exact fit. TypeScript.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -17,8 +17,7 @@
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
     "clean": "rm -rf dist",
-    "prepack": "npm run clean && npm run build",
-    "test:parity": "PARITY=1 vitest run"
+    "prepack": "npm run clean && npm run build"
   },
   "license": "MIT",
   "repository": {
