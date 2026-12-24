@@ -3,8 +3,8 @@
  * training_engine/banister.py. Verified against scipy in Phase-0 ST3.
  *
  * p(t) = p0 + k1·Σ load·e^(-(t-i)/tau1) - k2·Σ load·e^(-(t-i)/tau2)
- * Fit: differential evolution over 5 params + a Nelder-Mead polish
- * (matches scipy's differential_evolution + polish; naive DE undershoots).
+ * Fit: tau1 and tau2 are searched, and p0, k1 and k2 are solved directly for each pair, because the
+ * prediction is linear in them.
  */
 export interface BanisterParams {
   p0: number; k1: number; k2: number; tau1: number; tau2: number;
@@ -63,89 +63,126 @@ export function decayedLoads(dailyLoads: DailyLoad[], targetDays: number[]): (ta
   };
 }
 
-// Deterministic PRNG (mulberry32, seed 42) so fits are reproducible like scipy(seed=42).
-function makeRng(seed: number): () => number {
-  let s = seed;
-  return () => {
-    s |= 0; s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/** The range of each setting. tau1 starts well above the end of tau2, so the two never change places. */
+const RANGES: Record<keyof BanisterParams, readonly [number, number]> = {
+  p0: [30, 55], k1: [0.001, 5], k2: [0.001, 10], tau1: [30, 80], tau2: [3, 15],
+};
+
+type Vec3 = [number, number, number];
+
+/** Solves the symmetric system for the `free` settings, or null when the anchors do not determine them. */
+function solveFree(ata: readonly Vec3[], atb: Vec3, held: Vec3, free: number[]): number[] | null {
+  const n = free.length;
+  const rows = free.map((a) => [
+    ...free.map((b) => ata[a][b]),
+    atb[a] - [0, 1, 2].reduce((sum, j) => (free.includes(j) ? sum : sum + ata[a][j] * held[j]), 0),
+  ]);
+  for (let col = 0; col < n; col++) {
+    let pivot = col;
+    for (let r = col + 1; r < n; r++) if (Math.abs(rows[r][col]) > Math.abs(rows[pivot][col])) pivot = r;
+    // The columns have length one, so a small pivot means that two of them say the same.
+    if (Math.abs(rows[pivot][col]) < 1e-10) return null;
+    [rows[col], rows[pivot]] = [rows[pivot], rows[col]];
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const f = rows[r][col] / rows[col][col];
+      for (let c = col; c <= n; c++) rows[r][c] -= f * rows[col][c];
+    }
+  }
+  return rows.map((row, i) => row[n] / row[i]);
 }
 
-/** Fit Banister params to anchor VDOTs (recency-weighted). tau1 must exceed tau2+10. */
+/**
+ * The best p0, k1 and k2 inside their ranges for given decayed loads. The prediction is linear in the
+ * three, so this is a least-squares problem with a direct answer. A setting is either free or held at
+ * an end of its range, so the 27 combinations are solved and the best allowed one is taken.
+ */
+function solveLinear(fit: Float64Array, fat: Float64Array, vdots: number[], weights: number[]): { wsse: number; x: Vec3 } {
+  const columns = [(_: number) => 1, (i: number) => fit[i], (i: number) => -fat[i]];
+  // Columns of length one, because the sums of load are thousands of times larger than the 1 of p0.
+  const size = columns.map((c) => Math.sqrt(vdots.reduce((s, _, i) => s + weights[i] * c(i) ** 2, 0)) || 1) as Vec3;
+  const ata = columns.map((a, p) => columns.map((b, q) =>
+    vdots.reduce((s, _, i) => s + weights[i] * a(i) * b(i), 0) / (size[p] * size[q])) as Vec3);
+  const atb = columns.map((a, p) => vdots.reduce((s, y, i) => s + weights[i] * a(i) * y, 0) / size[p]) as Vec3;
+  const ranges = [RANGES.p0, RANGES.k1, RANGES.k2];
+
+  let best: { wsse: number; x: Vec3 } | null = null;
+  for (let combo = 0; combo < 27; combo++) {
+    const state = [combo % 3, Math.floor(combo / 3) % 3, Math.floor(combo / 9)]; // 0 free, 1 low end, 2 high end
+    const held = state.map((s, j) => (s ? ranges[j][s - 1] * size[j] : 0)) as Vec3;
+    const free = [0, 1, 2].filter((j) => state[j] === 0);
+    const solved = solveFree(ata, atb, held, free);
+    if (!solved) continue;
+    const x = held.map((h, j) => (state[j] ? ranges[j][state[j] - 1] : solved[free.indexOf(j)] / size[j])) as Vec3;
+    if (x.some((v, j) => !(v >= ranges[j][0] && v <= ranges[j][1]))) continue;
+    const wsse = vdots.reduce((s, y, i) => s + weights[i] * (x[0] + x[1] * fit[i] - x[2] * fat[i] - y) ** 2, 0);
+    if (!best || wsse < best.wsse) best = { wsse, x };
+  }
+  return best!; // never null: with all three held there is nothing to solve and nothing out of range
+}
+
+/**
+ * Fit the model to anchor VDOTs. A recent anchor counts more, by half for each `recencyHalflifeDays`.
+ *
+ * Only tau1 and tau2 are searched, over their whole ranges and then in smaller and smaller steps around
+ * the best places, and for each pair the other three settings are solved directly. The same input always
+ * gives the same answer, and every setting stays inside its range.
+ *
+ * Few anchors can be explained equally well by many settings. Such a tie goes to the tau1 and tau2
+ * nearest to those of DEFAULT_PARAMS.
+ */
 export function fitBanister(
   dailyLoads: DailyLoad[],
   anchors: Anchor[],
-  opts: { maxIterations?: number; recencyHalflifeDays?: number } = {},
+  opts: {
+    /** @deprecated The fit no longer runs in generations, so this has no effect. */
+    maxIterations?: number;
+    recencyHalflifeDays?: number;
+  } = {},
 ): BanisterParams {
   if (anchors.length < 2) return { ...DEFAULT_PARAMS };
-
-  const gen = opts.maxIterations ?? 1000;
   const halflife = opts.recencyHalflifeDays ?? 365;
   const maxDay = Math.max(...anchors.map((a) => a.day_index));
-  const ln2 = Math.log(2);
-  const weights = anchors.map((a) => Math.exp((-ln2 * (maxDay - a.day_index)) / halflife));
+  const weights = anchors.map((a) => Math.exp((-Math.LN2 * (maxDay - a.day_index)) / halflife));
+  const vdots = anchors.map((a) => a.vdot);
 
-  const bounds: Array<[number, number]> = [[30, 55], [0.001, 5], [0.001, 10], [30, 80], [3, 15]];
-  const clip = (x: number[]) => x.map((v, j) => Math.min(bounds[j][1], Math.max(bounds[j][0], v)));
-  // The fit asks for these sums tens of thousands of times, so they are read in one pass over the days.
   const decayed = decayedLoads(dailyLoads, anchors.map((a) => a.day_index));
-  const obj = (x: number[]): number => {
-    if (x[3] <= x[4] + 10) return 1e10; // tau1 > tau2 + 10 penalty
-    const [p0, k1, k2, tau1, tau2] = x;
-    const fit = decayed(tau1), fat = decayed(tau2);
-    let wsse = 0;
-    anchors.forEach((a, i) => { const d = p0 + k1 * fit[i] - k2 * fat[i] - a.vdot; wsse += weights[i] * d * d; });
-    return wsse;
+  const passes = new Map<number, Float64Array>();
+  const at = (tau: number): Float64Array => {
+    let sums = passes.get(tau);
+    if (!sums) passes.set(tau, (sums = decayed(tau)));
+    return sums;
   };
 
-  const rng = makeRng(42);
-  const D = 5, NP = 15 * D, CR = 0.9;
-  let pop = Array.from({ length: NP }, () => bounds.map(([lo, hi]) => lo + rng() * (hi - lo)));
-  let fitv = pop.map(obj);
-  let best = 0;
-  for (let i = 1; i < NP; i++) if (fitv[i] < fitv[best]) best = i;
-  for (let g = 0; g < gen; g++) {
-    const F = 0.5 + rng() * 0.5; // dithered mutation (scipy default)
-    for (let i = 0; i < NP; i++) {
-      let a, b, c;
-      do { a = Math.floor(rng() * NP); } while (a === i);
-      do { b = Math.floor(rng() * NP); } while (b === i || b === a);
-      do { c = Math.floor(rng() * NP); } while (c === i || c === a || c === b);
-      const R = Math.floor(rng() * D);
-      const trial = clip(pop[i].map((v, j) => (rng() < CR || j === R ? pop[best][j] + F * (pop[a][j] - pop[b][j]) : v)));
-      const ft = obj(trial);
-      if (ft < fitv[i]) { pop[i] = trial; fitv[i] = ft; if (ft < fitv[best]) best = i; }
-    }
-  }
-  const polished = nelderMead(obj, pop[best], clip);
-  return { p0: polished[0], k1: polished[1], k2: polished[2], tau1: polished[3], tau2: polished[4] };
-}
+  interface Candidate { score: number; x: Vec3; tau1: number; tau2: number }
+  // The distance from the default time constants only decides between fits that are equally good.
+  const tie = 1e-13 * weights.reduce((s, w, i) => s + w * vdots[i] ** 2, 0);
+  const fromDefault = (tau1: number, tau2: number) =>
+    Math.abs(tau1 / DEFAULT_PARAMS.tau1 - 1) + Math.abs(tau2 / DEFAULT_PARAMS.tau2 - 1);
+  const evaluate = (tau1: number, tau2: number): Candidate => {
+    const { wsse, x } = solveLinear(at(tau1), at(tau2), vdots, weights);
+    return { score: wsse + tie * fromDefault(tau1, tau2), x, tau1, tau2 };
+  };
 
-/** Local polish (matches scipy's polish=True), so the fit reaches scipy-quality WSSE. */
-function nelderMead(f: (x: number[]) => number, x0: number[], clip: (x: number[]) => number[]): number[] {
-  const n = x0.length;
-  let simplex = [x0.slice()];
-  for (let i = 0; i < n; i++) { const p = x0.slice(); p[i] += p[i] !== 0 ? 0.05 * Math.abs(p[i]) : 0.01; simplex.push(p); }
-  let fv = simplex.map(f);
-  for (let it = 0; it < 2000; it++) {
-    const ord = [...fv.keys()].sort((a, b) => fv[a] - fv[b]);
-    simplex = ord.map((i) => simplex[i]); fv = ord.map((i) => fv[i]);
-    const cen = x0.map((_, j) => simplex.slice(0, n).reduce((s, p) => s + p[j], 0) / n);
-    const ref = clip(cen.map((c, j) => c + (c - simplex[n][j])));
-    const fr = f(ref);
-    if (fr < fv[0]) {
-      const exp = clip(cen.map((c, j) => c + 2 * (c - simplex[n][j]))); const fe = f(exp);
-      if (fe < fr) { simplex[n] = exp; fv[n] = fe; } else { simplex[n] = ref; fv[n] = fr; }
-    } else if (fr < fv[n - 1]) { simplex[n] = ref; fv[n] = fr; }
-    else {
-      const con = clip(cen.map((c, j) => c + 0.5 * (simplex[n][j] - c))); const fc = f(con);
-      if (fc < fv[n]) { simplex[n] = con; fv[n] = fc; }
-      else { for (let i = 1; i <= n; i++) { simplex[i] = clip(simplex[i].map((v, j) => simplex[0][j] + 0.5 * (v - simplex[0][j]))); fv[i] = f(simplex[i]); } }
+  const grid: Candidate[] = [];
+  for (let tau1 = RANGES.tau1[0]; tau1 <= RANGES.tau1[1]; tau1++)
+    for (let tau2 = RANGES.tau2[0]; tau2 <= RANGES.tau2[1]; tau2 += 0.5) grid.push(evaluate(tau1, tau2));
+  const clip = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+
+  const starts = grid.sort((a, b) => a.score - b.score).slice(0, 5);
+  let best = starts[0];
+  for (const start of starts) {
+    let here = start;
+    for (let step1 = 0.5, step2 = 0.25; step1 > 1e-4;) {
+      let next = here;
+      for (const d1 of [-step1, 0, step1])
+        for (const d2 of [-step2, 0, step2]) {
+          const c = evaluate(clip(here.tau1 + d1, RANGES.tau1), clip(here.tau2 + d2, RANGES.tau2));
+          if (c.score < next.score) next = c;
+        }
+      if (next === here) { step1 /= 2; step2 /= 2; } else here = next;
     }
+    if (here.score < best.score) best = here;
   }
-  const bi = fv.indexOf(Math.min(...fv));
-  return simplex[bi];
+  return { p0: best.x[0], k1: best.x[1], k2: best.x[2], tau1: best.tau1, tau2: best.tau2 };
 }

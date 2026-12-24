@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0
+
+- `fitBanister` finds the best settings exactly. p0, k1 and k2 are solved directly for each pair of tau1 and tau2, and only those two are searched. The old search could stop at the edge of its ranges, with settings that explained the anchors badly although exact ones existed, and tau1 could end outside its range. Every setting now stays inside its range. The fitted numbers can change where the old search had stopped early.
+- When few anchors are explained equally well by many settings, the fit takes the tau1 and tau2 nearest to those of `DEFAULT_PARAMS`.
+- The option `maxIterations` has no effect any more and is marked as deprecated.
+
 ## 0.15.0
 
 - `fitBanister` reads all anchors in one pass over the days instead of adding up every past day again for each anchor and candidate. The fitted settings are the same up to rounding. On 420 days with six anchors a fit takes 0.2 s of processor time instead of 7.4 s, and the difference grows with the number of days and anchors.
