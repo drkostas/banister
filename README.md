@@ -32,7 +32,7 @@ Pure functions only, checked against the Python goldens. Reading the tables and 
 npm install banister
 ```
 
-Versions newer than the one on npm are attached to this repository's [GitHub releases](https://github.com/drkostas/banister/releases) as the `npm pack` tarball. Install one by its URL, for example `npm install https://github.com/drkostas/banister/releases/download/v0.7.0/banister-0.7.0.tgz`.
+Every version from 0.7.0 on is also attached to this repository's [GitHub releases](https://github.com/drkostas/banister/releases) as the same `npm pack` tarball, which installs by its URL, for example `npm install https://github.com/drkostas/banister/releases/download/v0.7.0/banister-0.7.0.tgz`.
 
 ## Projection, pace zones and the PMC
 
