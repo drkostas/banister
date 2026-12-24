@@ -2,6 +2,8 @@
 
 # banister
 
+[![part of soma](https://img.shields.io/badge/part%20of-soma-77c8d1)](https://github.com/drkostas/soma)
+
 Training-model core in TypeScript for the [soma](https://github.com/drkostas/soma) ecosystem. Ported from soma's Python `training_engine` and verified against it with golden fixtures.
 
 ## Modules
@@ -55,3 +57,8 @@ Also in the package since 0.4.0: `pacesForVdot(vdot)` (the interpolated pace set
 - `computeWeightEma(weights, span, digits)` takes `digits = null` to keep full precision, for a caller that rounds its own display.
 
 Changes are listed in [the CHANGELOG](https://github.com/drkostas/banister/blob/main/typescript/CHANGELOG.md). MIT licensed.
+
+## Related projects
+
+- [soma](https://github.com/drkostas/soma) is a self-hosted dashboard for Garmin, Hevy and Strava data.
+- [run-dj](https://github.com/drkostas/run-dj) picks music whose tempo fits a runner's heart rate.
